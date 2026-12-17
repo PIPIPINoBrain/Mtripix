@@ -28,12 +28,12 @@ pip install numpy opencv-python Pillow imgviz lxml
 
 ## 2. 快速开始
 
-把 `anchor.py` 放到你的工程目录下。
+把 `Mutils.py` 放到你的工程目录下。
 
 python
 
 ```
-from anchor import Mtrans          # 模块底部已提供单例 Mtrans = MTRANS()
+from Mutils import Mtrans          # 模块底部已提供单例 Mtrans = MTRANS()
 
 # ① 先建立统一的标签字典: {标签名: 类别id}
 namedict = Mtrans.labels2dict(

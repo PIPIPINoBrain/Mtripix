@@ -1,16 +1,18 @@
 # MTRANS 标注格式转换工具 — 使用说明 (README)
 
-> 西安燧仓科技有限公司 · 三重像素部门
+> 西安燧仓科技有限公司 · 三重像素部门  
 > 作者：@PIPIPINoBrain · 联系：PIPIPINoBrain@163.com
 
-`MTRANS` 是一个面向目标检测 / 旋转框检测 / 语义分割的标注格式互转工具，支持 **Pascal VOC (XML)**、**YOLO (TXT)**、**DOTA OBB (TXT)**、**LabelMe JSON**、**语义分割 Mask (PNG)** 之间的转换，并提供标签统计与数据集均值方差计算。
+`MTRANS` 是一个面向目标检测 / 旋转框检测 / 语义分割的标注格式互转工具，支持
+**Pascal VOC (XML)**、**YOLO (TXT)**、**DOTA OBB (TXT)**、**LabelMe JSON**、
+**语义分割 Mask (PNG)** 之间的转换，并提供标签统计与数据集均值方差计算。
 
-------
+---
 
 ## 1. 环境依赖
 
 | 依赖                    | 说明               |
-| :---------------------- | :----------------- |
+| ----------------------- | ------------------ |
 | Python                  | ≥ 3.7              |
 | `numpy`                 | 数值计算           |
 | `opencv-python` (`cv2`) | 图像读写           |
@@ -20,19 +22,13 @@
 
 安装：
 
-bash
-
-```
+```bash
 pip install numpy opencv-python Pillow imgviz lxml
 ```
 
-
-
-------
-
 ## 2. 快速开始
 
-把 `Auchor.txt` 重命名为 `anchor.py`，放到你的工程目录下。
+把 `anchor.py` 放到你的工程目录下。
 
 python
 
@@ -52,7 +48,9 @@ Mtrans.voc2yolo('data/xml/001.xml', 'data/labels/001.txt', namedict)
 
 
 
-> ⚠️ **重要约定**：所有涉及 `namedict` 的方法（`voc2yolo` / `json2yolo` / `voc2yoloobb` / `yolo2voc` / `json2mask_sem`）**统一使用 `{标签名: 类别id}` 方向**。`yolo2voc` 内部会自动反转，调用方无需关心。
+> ⚠️ **重要约定**：所有涉及 `namedict` 的方法（`voc2yolo` / `json2yolo` /
+> `voc2yoloobb` / `yolo2voc` / `json2mask_sem`）**统一使用 `{标签名: 类别id}` 方向**。
+> `yolo2voc` 内部会自动反转，调用方无需关心。
 
 ------
 
@@ -82,17 +80,26 @@ namedict = Mtrans.labels2dict(
 python
 
 ```
-# 统计 VOC 标注
+# Pascal VOC XML
 count = Mtrans.labelsCheck('data/xml', format='voc')
 
-# 统计 YOLO 标注 (每行第一列为类别 id)
+# YOLO TXT (每行第一列为类别 id)
 count = Mtrans.labelsCheck('data/yolo_labels', format='yolo')
 
-# 统计 DOTA OBB 标注 (每行第 9 列为类别名)
+# DOTA OBB TXT (每行第 9 列为类别名)
 count = Mtrans.labelsCheck('data/dota_labels', format='dota')
+
+# LabelMe JSON (shapes[].label); 'json' 为 'labelme' 的别名
+count = Mtrans.labelsCheck('data/labelme_json', format='labelme')
+count = Mtrans.labelsCheck('data/labelme_json', format='json')
 ```
 
 
+
+- 支持的 `format`：`voc` / `yolo` / `dota` / `labelme`（别名 `json`）。
+- JSON 解析失败的文件会被跳过并打印警告，不影响整体统计。
+- 非 LabelMe 结构（如 COCO JSON，无 `shapes` 字段）**会自动跳过**，不会报错。
+- 传入未知 `format` 会抛出 `ValueError`。
 
 ------
 
@@ -157,6 +164,8 @@ Mtrans.voc2yoloobb(
 
 ### 3.6 LabelMe JSON → YOLO
 
+<!-- 更新: 补充 shapes 缺失时的安全行为, 并明确 imageHeight/Width 仍需存在 -->
+
 支持两种模式：`detection`（水平框）与 `segmentation`（多边形）。
 
 python
@@ -182,11 +191,14 @@ Mtrans.json2yolo(
 
 
 - 分割模式下若多边形点数 `< 3` 会自动跳过。
-- 若 `shapes` 为空，返回 `0`；否则返回 `1`。
+- 若 `shapes` 字段缺失（`data.get("shapes", [])`）或为空，返回 `0` 并生成空 txt。
+- ⚠️ 仍需 `imageHeight` / `imageWidth` 字段存在，否则会 `KeyError`（即只支持 LabelMe JSON，不支持 COCO JSON）。
 
 ------
 
 ### 3.7 LabelMe JSON → 语义分割 Mask
+
+<!-- 更新: 补充 shapes 缺失时的安全行为, 并明确 imageHeight/Width 仍需存在 -->
 
 python
 
@@ -204,6 +216,8 @@ cls_matrix = Mtrans.json2mask_sem(
 - 返回值 `cls_matrix`：形状 `(H, W)` 的 `int32` 类别矩阵，可直接用于分割训练。
 - 仅支持 `.png` 扩展名，其他扩展名会触发断言。
 - 支持 `shape_type`：`polygon`、`rectangle`、`circle`、`line`、`linestrip`、`point`。
+- 若 `shapes` 缺失（`data.get("shapes", [])`），生成全 0 Mask（无目标），不报错。
+- ⚠️ 仍需 `imageHeight` / `imageWidth` 字段存在，否则会 `KeyError`。
 
 ------
 
@@ -254,17 +268,17 @@ mean_g, std_g = Mtrans.compute_mean_and_std('data/images', format=0)
 
 ## 4. API 速查表
 
-| 方法                                   | 输入                      | 输出          | 说明            |
-| :------------------------------------- | :------------------------ | :------------ | :-------------- |
-| `labels2dict(labels, idxs)`            | 两个 list                 | dict          | 生成 `{名: id}` |
-| `labelsCheck(path, format)`            | 目录、`voc`/`yolo`/`dota` | dict          | 标签频次统计    |
-| `voc2yolo(xml, txt, namedict)`         | VOC XML                   | YOLO TXT      | 水平检测        |
-| `voc2dotaobb(xml, txt)`                | VOC XML                   | DOTA TXT      | 旋转框          |
-| `voc2yoloobb(xml, txt, namedict)`      | VOC XML                   | YOLO OBB TXT  | 旋转框          |
-| `json2yolo(json, txt, namedict, mode)` | LabelMe JSON              | YOLO TXT      | 检测/分割       |
-| `json2mask_sem(json, png, namedict)`   | LabelMe JSON              | PNG + ndarray | 语义分割        |
-| `yolo2voc(img, txt, xml, namedict)`    | YOLO TXT + 图像           | VOC XML       | 水平检测        |
-| `compute_mean_and_std(path, format)`   | 图像目录                  | 均值/方差     | 数据集统计      |
+| 方法                                   | 输入                                | 输出          | 说明            |
+| :------------------------------------- | :---------------------------------- | :------------ | :-------------- |
+| `labels2dict(labels, idxs)`            | 两个 list                           | dict          | 生成 `{名: id}` |
+| `labelsCheck(path, format)`            | 目录、`voc`/`yolo`/`dota`/`labelme` | dict          | 标签频次统计    |
+| `voc2yolo(xml, txt, namedict)`         | VOC XML                             | YOLO TXT      | 水平检测        |
+| `voc2dotaobb(xml, txt)`                | VOC XML                             | DOTA TXT      | 旋转框          |
+| `voc2yoloobb(xml, txt, namedict)`      | VOC XML                             | YOLO OBB TXT  | 旋转框          |
+| `json2yolo(json, txt, namedict, mode)` | LabelMe JSON                        | YOLO TXT      | 检测/分割       |
+| `json2mask_sem(json, png, namedict)`   | LabelMe JSON                        | PNG + ndarray | 语义分割        |
+| `yolo2voc(img, txt, xml, namedict)`    | YOLO TXT + 图像                     | VOC XML       | 水平检测        |
+| `compute_mean_and_std(path, format)`   | 图像目录                            | 均值/方差     | 数据集统计      |
 
 ------
 
@@ -311,6 +325,9 @@ for fname in os.listdir(src_dir):
    `voc2dotaobb` / `voc2yoloobb` 中 `angle` 符号依赖标注工具（如 roLabelImg / DOTA 官方工具）。建议先用 0° / 90° / 180° / -45° 四个角度做一次往返验证。
 7. **空标注处理**
    若标注文件无目标，转换方法仍会生成空文件（不报错），返回值 `0` 表示无目标、`1` 表示有目标。
+8. **非 LabelMe JSON 的处理差异** <!-- 更新: 新增此条, 说明不同方法的行为 -->
+   - `labelsCheck(format='labelme'/'json')`：**安全跳过**，不报错（只读取 `shapes`）。
+   - `json2yolo` / `json2mask_sem`：若缺少 `imageHeight` / `imageWidth` 会 `KeyError`（即只接受 LabelMe JSON，不接受 COCO JSON）。
 
 ------
 
@@ -328,6 +345,25 @@ A: 核对标注工具的 `angle` 定义（顺时针/逆时针、0° 方向）是
 **Q4: 能否一次处理整个文件夹？**
 A: 当前每个方法处理单个文件，请参考第 5 节用 `os.listdir` 批量调用。
 
+**Q5: `labelsCheck` 统计 LabelMe JSON 时返回空字典 / `json2yolo` 报 `KeyError`？** <!-- 更新: 区分两个方法的行为 -->
+A: 两者行为不同：
+
+- `labelsCheck` 会**安全跳过**非 LabelMe 结构（如 COCO JSON，无 `shapes` 字段），返回的字典为空是正常的。
+- `json2yolo` / `json2mask_sem` 需要 `imageHeight` / `imageWidth` 字段，COCO JSON 会直接 `KeyError`。若需支持 COCO，请扩展对应方法。
+
+**Q6: YOLO 训练框架报"空标签文件"错误？**
+A: `voc2yolo` / `json2yolo` 在无目标时仍会生成空 txt（返回 `0`）。YOLO 系列训练框架通常不允许存在空标签文件，调用侧可在 `ret == 0` 时手动删除：
+
+python
+
+```
+ret = Mtrans.voc2yolo(xml_path, txt_path, namedict)
+if ret == 0:
+    os.remove(txt_path)
+```
+
+
+
 ------
 
 ## 8. 版本与致谢
@@ -336,5 +372,7 @@ A: 当前每个方法处理单个文件，请参考第 5 节用 `os.listdir` 批
 - 修复 `__init` 拼写、灰度方差通道、YOLO→VOC 字典方向、归一化截断误差
 - 全面引入 `with` 上下文与判空健壮性
 - 移除未使用的私有方法
+- `labelsCheck` 新增 LabelMe JSON（`labelme` / `json`）统计支持
+- `json2yolo` / `json2mask_sem` 的 `shapes` 改为 `data.get("shapes", [])`，缺失时安全处理
 
 有任何问题或建议，欢迎联系：**PIPIPINoBrain@163.com**

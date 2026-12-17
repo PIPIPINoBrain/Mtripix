@@ -1,4 +1,4 @@
-# Auchor (Anchor)
+# Auchor
 # 西安燧仓科技有限公司 三重像素部门
 # @PIPIPINoBrain
 # 联系方式：PIPIPINoBrain@163.com
@@ -149,7 +149,8 @@ class MTRANS():
             data = json.load(f)
         mask_shape = (data["imageHeight"], data["imageWidth"])
         cls = np.zeros(mask_shape, dtype=np.int32)
-        for shape in data["shapes"]:
+        shapes = data.get("shapes", [])
+        for shape in shapes:
             label = shape["label"]
             if label in namedict.keys():
                 points = shape["points"]
@@ -164,12 +165,22 @@ class MTRANS():
         return cls
 
     # ---------- 标签统计 ----------
-
     def labelsCheck(self, path: str, format='voc'):
-        format = format.lower()                                 # ✅ 去掉冗余二次赋值
+        """
+        :param path: 检测标签位置
+        :param format: 统计格式, 支持:
+                    'voc'      -> Pascal VOC XML
+                    'yolo'     -> YOLO TXT (首列为类别 id)
+                    'dota'     -> DOTA OBB TXT (第 9 列为类别名)
+                    'labelme'  -> LabelMe JSON (shapes[].label)
+                    'json'     -> 同 'labelme' (别名)
+        :return: {类别: 出现次数}
+        """
+        format = format.lower()
         names = os.listdir(path)
         labelcount = {}
         print("Calculating………………")
+
         if format == "voc":
             for name in names:
                 if name.endswith(".xml"):
@@ -180,6 +191,7 @@ class MTRANS():
                         for obj in root.iter('object'):
                             cls = obj.find('name').text
                             labelcount[cls] = labelcount.get(cls, 0) + 1
+
         elif format == "yolo":
             for name in names:
                 if name.endswith(".txt"):
@@ -191,6 +203,7 @@ class MTRANS():
                                 continue
                             cls = line.split(' ')[0]
                             labelcount[cls] = labelcount.get(cls, 0) + 1
+
         elif format == "dota":
             for name in names:
                 if name.endswith(".txt"):
@@ -201,10 +214,34 @@ class MTRANS():
                             if not line:
                                 continue
                             parts = line.split(' ')
-                            if len(parts) < 9:                # ✅ DOTA 至少 9 列
+                            if len(parts) < 9:
                                 continue
                             cls = parts[8]
                             labelcount[cls] = labelcount.get(cls, 0) + 1
+
+        elif format in ("labelme", "json"):                          # ✅ 新增
+            for name in names:
+                if not name.lower().endswith(".json"):
+                    continue
+                p = os.path.join(path, name)
+                try:
+                    with open(p, 'r', encoding="utf-8") as f:
+                        data = json.load(f)
+                except (json.JSONDecodeError, OSError) as e:
+                    print(f"[warn] 跳过无法解析的文件: {p} ({e})")
+                    continue
+                shapes = data.get("shapes", [])
+                for shape in shapes:
+                    cls = shape.get("label")
+                    if cls is None or cls == "":
+                        continue
+                    labelcount[cls] = labelcount.get(cls, 0) + 1
+
+        else:
+            raise ValueError(
+                "不支持的 format: %s (可选: voc / yolo / dota / labelme / json)" % format
+            )
+
         print("finished！！！")
         return labelcount
 
@@ -344,7 +381,7 @@ class MTRANS():
         W = int(data["imageWidth"])
         assert (W > 0 and H > 0), \
             "检查json格式，标注错误，检查width与height大小！！！"
-        shapes = data["shapes"]
+        shapes = data.get("shapes", [])
         with open(path_txt, 'w', encoding="utf-8") as txt:      # ✅ with
             if mode == "segmentation":
                 for shape in shapes:
